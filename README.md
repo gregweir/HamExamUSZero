@@ -34,6 +34,10 @@ official sitting lengths and required passing counts from
 | Card scrolling | **↑/↓** or **X** scrolls. **F** opens the figure when present and scrolls up on text-only cards. |
 | Zoom, results, About and help | **F/X** or **↑/↓** scrolls by 29 pixels. **Esc** goes back. |
 
+On Cardputer Zero, **Fn+F** and **Fn+X** send **↑** and **↓**. Use **Fn+F**
+to scroll up on a figure card when bare **F** opens the diagram.
+[M5Stack keyboard guide](https://docs.m5stack.com/en/compute/cardputerzero/usage#2-keyboard-operation)
+
 The app makes no runtime network requests and uses no accounts or telemetry.
 The three state files `bookmarks.json`, `results.json`, and `settings.json`
 are written atomically to `~/.config/hamexamuszero/` on the system microSD.

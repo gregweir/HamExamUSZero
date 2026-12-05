@@ -9,7 +9,7 @@ extern const unsigned char exam_font[];
 extern const std::uint32_t exam_font_size;
 }
 
-namespace hecz {
+namespace heuz {
 namespace {
 
 constexpr int width = 320;
@@ -23,10 +23,6 @@ constexpr std::uint32_t accent = 0x89e5ce;
 constexpr std::uint32_t ink = 0xf2f5fa;
 constexpr std::uint32_t dim = 0xbfcbd9;
 constexpr std::uint32_t warning = 0xffb6a8;
-
-std::string language_label(Language language) {
-    return language == Language::english ? "English" : "Français";
-}
 
 std::string score(const std::optional<Result>& result) {
     return result ? std::to_string(result->percentage()) + "%" : "—";
@@ -50,7 +46,7 @@ App::App(const std::filesystem::path& directory, unsigned seed)
     normal_ = lv_tiny_ttf_create_data(exam_font, exam_font_size, 14);
     large_ = lv_tiny_ttf_create_data(exam_font, exam_font_size, 18);
     root_ = lv_screen_active();
-    show(Page::main, exam_ == Exam::advanced ? 1 : 0);
+    show(Page::main, static_cast<std::size_t>(exam_));
 }
 
 App::~App() {
@@ -66,7 +62,7 @@ void App::show(Page page, std::size_t pick) {
 
 void App::open_exam(Exam exam) {
     const auto settings = storage_.settings();
-    auto next_bank = load_bank(exam, settings.language);
+    auto next_bank = load_bank(exam);
     if (exam != settings.preferred_exam) {
         try {
             storage_.set_preferred_exam(exam);
@@ -115,10 +111,9 @@ void App::back() {
         case Page::main:
             running_ = false;
             break;
-        case Page::settings:
         case Page::about:
         case Page::exam_menu:
-            show(Page::main, exam_ == Exam::advanced ? 1 : 0);
+            show(Page::main, static_cast<std::size_t>(exam_));
             break;
         case Page::sections: show(Page::exam_menu); break;
         case Page::questions: show(Page::sections, section_); break;
@@ -145,15 +140,9 @@ void App::back() {
 void App::activate() {
     switch (page_) {
         case Page::main:
-            if (pick_ < 2) open_exam(pick_ == 0 ? Exam::basic : Exam::advanced);
-            else if (pick_ == 2) show(Page::settings, storage_.settings().language == Language::french);
+            if (pick_ < exams.size()) open_exam(exams[pick_]);
             else show(Page::about);
             break;
-        case Page::settings: {
-            storage_.set_language(pick_ == 0 ? Language::english : Language::french);
-            render();
-            break;
-        }
         case Page::exam_menu:
             if (pick_ == 0) show(Page::sections);
             else if (pick_ == 1) {
@@ -232,11 +221,16 @@ void App::key(Key input) {
             back();
         } else if (page_ == Page::study || page_ == Page::exam) {
             auto& card = cards_[cursor_];
-            if (direction) {
+            const bool study = page_ == Page::study;
+            const bool save = study && (input == Key::bookmark || (input == Key::letter_b && card.selected >= 0));
+            if (save) {
+                storage_.toggle_bookmark(exam_, bank_.questions[card.index].id);
+                render(scroll);
+            } else if (direction) {
                 lv_obj_scroll_by_bounded(body_, 0, -step * scroll_step, LV_ANIM_OFF);
-            } else if (input >= Key::one && input <= Key::four) {
+            } else if (input == Key::letter_b || (input >= Key::one && input <= Key::four)) {
                 if (page_ == Page::study && card.selected >= 0) return;
-                card.selected = static_cast<int>(input) - static_cast<int>(Key::one);
+                card.selected = input == Key::letter_b ? 1 : static_cast<int>(input) - static_cast<int>(Key::one);
                 render(scroll);
             } else if (input == Key::next) {
                 if (cursor_ + 1 < cards_.size()) {
@@ -250,9 +244,6 @@ void App::key(Key input) {
             } else if (input == Key::previous && page_ == Page::exam && cursor_ > 0) {
                 --cursor_;
                 render();
-            } else if (input == Key::bookmark && page_ == Page::study) {
-                storage_.toggle_bookmark(exam_, bank_.questions[card.index].id);
-                render(scroll);
             }
         } else if (direction) {
             const auto size = list_rows().size();
@@ -277,18 +268,12 @@ std::vector<std::string> App::list_rows() const {
     std::vector<std::string> rows;
     switch (page_) {
         case Page::main:
-            for (const auto exam : {Exam::basic, Exam::advanced}) {
+            for (const auto exam : exams) {
                 rows.push_back(std::string(title(exam)) + "   " + std::to_string(bank_size(exam)) +
                                " questions   Last: " + score(storage_.result(exam)));
             }
-            rows.push_back("Settings   " + language_label(storage_.settings().language));
             rows.push_back("About");
             break;
-        case Page::settings: {
-            const bool french = storage_.settings().language == Language::french;
-            rows = {french ? "English" : "English   ✓", french ? "Français   ✓" : "Français"};
-            break;
-        }
         case Page::exam_menu:
             rows = {"Study by section", "Simulate exam   " + std::to_string(exam_length(exam_)) + " questions",
                     "Bookmarks   " + std::to_string(storage_.bookmarks(exam_).size()),
@@ -333,10 +318,9 @@ std::vector<std::string> App::list_rows() const {
 
 std::string App::heading() const {
     switch (page_) {
-        case Page::main: return "HamExamCanZero";
-        case Page::settings: return "Question language";
-        case Page::about: return "About HamExamCanZero";
-        case Page::exam_menu: return std::string(title(exam_)) + " qualification";
+        case Page::main: return "HamExamUSZero";
+        case Page::about: return "About HamExamUSZero";
+        case Page::exam_menu: return std::string(title(exam_)) + " exam";
         case Page::sections: return std::string(title(exam_)) + " sections";
         case Page::questions: return std::next(bank_.sections.begin(), static_cast<long>(section_))->first + " questions";
         case Page::saved: return "Saved questions";
@@ -353,19 +337,18 @@ std::string App::heading() const {
 std::pair<std::string_view, std::string_view> App::bindings() const {
     switch (page_) {
         case Page::main: return {"Main menu", "F/X or ↑/↓  Move\nEnter  Open row\nEsc  Exit app"};
-        case Page::settings: return {"Settings", "F/X or ↑/↓  Select language\nEnter  Save language\nEsc  Main menu"};
         case Page::about: return {"About", "F/X or ↑/↓  Scroll\nEsc  Main menu"};
-        case Page::exam_menu: return {"Qualification menu", "F/X or ↑/↓  Move\nEnter  Open row\nEsc  Main menu"};
-        case Page::sections: return {"Section list", "F/X or ↑/↓  Move\nEnter  Open section\nEsc  Qualification menu"};
+        case Page::exam_menu: return {"Exam menu", "F/X or ↑/↓  Move\nEnter  Open row\nEsc  Main menu"};
+        case Page::sections: return {"Section list", "F/X or ↑/↓  Move\nEnter  Open section\nEsc  Exam menu"};
         case Page::questions: case Page::saved:
             return {"Question list", "F/X or ↑/↓  Move\nEnter  Open question\nEsc  Back"};
         case Page::study:
-            return {"Study", "1–4  Choose A–D\nF/X or ↑/↓  Scroll up/down\nN  Next question\nB  Toggle bookmark\nEsc  Question list"};
+            return {"Study", "A–D/1–4  Choose an option\nF/X or ↑/↓  Scroll up/down\nN  Next question\nM  Toggle bookmark\nB  Bookmark after answering\nEsc  Question list"};
         case Page::exam:
-            return {"Exam simulation", "1–4  Choose or change A–D\nN/P  Next/previous\nF/X or ↑/↓  Scroll up/down\nEsc  Open exam menu"};
+            return {"Exam simulation", "A–D/1–4  Choose or change\nN/P  Next/previous\nF/X or ↑/↓  Scroll up/down\nEsc  Open exam menu"};
         case Page::exam_exit: case Page::review: case Page::submit:
             return {"Exam menu and review", "F/X or ↑/↓  Move\nEnter  Open or confirm row\nEsc  Back"};
-        case Page::results: return {"Results", "F/X or ↑/↓  Scroll\nEsc  Qualification menu"};
+        case Page::results: return {"Results", "F/X or ↑/↓  Scroll\nEsc  Exam menu"};
     }
     return {};
 }
@@ -454,7 +437,7 @@ void App::render_card() {
 void App::render_result() {
     const auto& result = *result_;
     const auto status_colour = result.passed() ? accent : warning;
-    const char* verdict = result.honours(exam_) ? "Pass with Honours" : result.passed() ? "Pass" : "Fail";
+    const char* verdict = result.passed() ? "Pass" : "Fail";
     label(body_, std::to_string(result.percentage()) + "%  ·  " + verdict, 2, 0, content_width - 8,
           large_, status_colour);
     label(body_, std::to_string(result.correct) + " / " + std::to_string(result.total) + " correct   ·   " +
@@ -508,24 +491,24 @@ void App::render(int scroll_position) {
         footer = "F/X Scroll   H/Esc Close";
     } else if (page_ == Page::study || page_ == Page::exam) {
         render_card();
-        footer = page_ == Page::study ? "1–4 Answer  F/X Scroll  N Next  B Save" : "1–4 Answer  F/X Scroll  N/P Move  Esc";
+        footer = page_ == Page::study ? "A–D/1–4 Answer  N Next  M Save" : "A–D/1–4 Answer  N/P Move  Esc";
         const auto& card = cards_[cursor_];
         if (page_ == Page::study && card.selected >= 0) {
             const int right = card.correct(bank_);
             footer = card.selected == right ? "Correct" : "Incorrect  ·  Correct: " + std::string(1, char('A' + right));
-            footer += "  ·  N Next";
+            footer += "  ·  N Next  B Save";
         }
     } else if (page_ == Page::results) {
         render_result();
         footer = "F/X Scroll   Esc Back";
     } else if (page_ == Page::about) {
-        label(body_, HECZ_VERSION "  ·  Greg Weir VA1GW\n\nOffline Canadian amateur radio practice. Question pools reproduced from Innovation, Science and Economic Development Canada. Independent practice app.",
+        label(body_, HEUZ_VERSION "  ·  Greg Weir VA1GW\n\nOffline US amateur radio practice. Public question pools from the NCVEC. Independent practice app.",
               2, 0, content_width - 8, normal_, ink);
         footer = "F/X Scroll   Esc Back";
     } else {
         const auto rows = list_rows();
         if (rows.empty()) {
-            label(body_, page_ == Page::saved ? "No bookmarked questions.\nPress B on a study card to save it."
+            label(body_, page_ == Page::saved ? "No bookmarked questions.\nPress M on a study card to save it."
                                              : "No answers yet. Press Esc to return.",
                   2, 1, content_width - 8, normal_, dim);
         } else {
@@ -543,4 +526,4 @@ void App::render(int scroll_position) {
     lv_obj_scroll_to_y(body_, scroll_position, LV_ANIM_OFF);
 }
 
-} // namespace hecz
+} // namespace heuz

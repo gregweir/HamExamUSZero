@@ -1,128 +1,133 @@
 #!/usr/bin/env python3
-"""Convert the verbatim ISED RIC pools into deterministic UTF-8 gzip JSON."""
+"""Validate the committed NCVEC snapshots and generate offline assets."""
+
 import argparse
 from collections import Counter
-import csv
 import gzip
-import io
 import json
 from pathlib import Path
 import re
+import shutil
+import struct
+import subprocess
 import sys
 
-
 ROOT = Path(__file__).resolve().parents[1]
-BANKS = {
-    "basic": ("amat_basic_quest_delim.txt", "B", 984, 100),
-    "advanced": ("amat_adv_quest_delim.txt", "A", 549, 50),
-}
-ID = re.compile(r"[AB]-[0-9]{3}-[0-9]{3}-[0-9]{3}")
-QUOTED = re.compile('"((?:[^"]|"")*)"(?=;|$)')
-HEADER = ["question_id"] + [
-    f"{field}_{language}"
-    for language in ("english", "french")
-    for field in ("question", "correct_answer", "incorrect_answer_1",
-                  "incorrect_answer_2", "incorrect_answer_3")
-]
+POOLS = (
+    ("technician", "2026-2030", "T", 409, 35, 3),
+    ("general", "2023-2027", "G", 423, 35, 1),
+    ("extra", "2024-2028", "E", 599, 50, 10),
+)
+MAX_SIDE = 300  # 320x170 display, with horizontal margin and vertical scrolling.
+FIGURE_CAP = 15_000
+TOTAL_CAP = 200_000
 
 
-def split_fields(line):
-    raw = line.split(";")
-    parsed = []
-    start = 0
-    while start <= len(line):
-        quoted = QUOTED.match(line, start)
-        if quoted:
-            parsed.append(quoted[1].replace('""', '"'))
-            end = quoted.end()
-        else:
-            end = line.find(";", start)
-            if end == -1:
-                end = len(line)
-            parsed.append(line[start:end])
-        start = end + 1
-
-    # The published RIC files are plain delimited text with literal quotes.
-    # Interpret CSV quoting only when it resolves extra delimiters.
-    recovered = len(raw) > 11 or len(parsed) < len(raw)
-    return (parsed if recovered else raw), recovered
+def nonblank(value):
+    return isinstance(value, str) and bool(value.strip())
 
 
-def parse_row(line, prefix):
-    fields, recovered = split_fields(line.rstrip("\r\n"))
-    if len(fields) < 11:
-        raise ValueError("expected an ID and ten text fields")
-    if len(fields) > 11:
-        fields[10:] = [";".join(fields[10:])]
-    question_id, *text = fields
-    question_id = question_id.strip()
-    if not ID.fullmatch(question_id) or question_id[0] != prefix:
-        raise ValueError(f"unparseable question ID {question_id!r}")
-    if any(not value.strip() for value in text):
-        raise ValueError(f"{question_id}: missing question or option text")
+def read_pool(path, prefix, count, section_count, figure_count, images):
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(rows, list) or len(rows) != count:
+        raise ValueError(f"{path.name}: expected {count} questions")
+    entries, references, ids = [], {}, set()
+    id_pattern = re.compile(rf"({prefix}[0-9][A-Z])[0-9]{{2}}(?:-[0-9]+)?")
+    for index, row in enumerate(rows, start=1):
+        def require(valid, field, detail):
+            if not valid:
+                raise ValueError(f"{path.name} row {index}: {field} {detail}")
 
-    def localized(start):
-        options = text[start + 1:start + 5]
-        if sum(option.strip() == options[0].strip() for option in options) != 1:
-            raise ValueError(f"{question_id}: expected one correct answer")
-        return {"id": question_id, "s": question_id[:5], "q": text[start],
-                "o": options, "a": 0}
+        require(isinstance(row, dict), "row", "must be an object")
+        question_id = row.get("id")
+        match = id_pattern.fullmatch(question_id) if isinstance(question_id, str) else None
+        require(match and question_id not in ids, "id", "must be valid and unique")
+        ids.add(question_id)
+        question, answers, correct = row.get("question"), row.get("answers"), row.get("correct")
+        require(nonblank(question), "question", "must contain text")
+        require(isinstance(answers, list) and len(answers) == 4 and all(map(nonblank, answers)),
+                "answers", "must contain four non-empty options")
+        require(type(correct) is int and 0 <= correct <= 3, "correct", "must be an integer from 0 to 3")
+        require(row.get("correct_letter") == "ABCD"[correct], "correct_letter", "does not match correct")
+        figure = row.get("figure")
+        require(isinstance(figure, str), "figure", "must be a filename or an empty string")
+        if figure:
+            require(figure in images, "figure", f"{figure!r} is missing from data/figures")
+            references[question_id] = figure
+        entries.append(dict(id=question_id, s=match[1], q=question, o=answers, a=correct))
+    sections = Counter(entry["s"] for entry in entries)
+    figures = set(references.values())
+    if len(sections) != section_count or len(figures) != figure_count:
+        raise ValueError(f"{path.name}: expected {section_count} sections and {figure_count} figures")
+    print(f"{path.stem}: {len(entries)} questions, {len(sections)} sections, "
+          f"{len(figures)} figures in {len(references)} questions")
+    return entries, references
 
-    return question_id, localized(0), localized(5), recovered
+
+def compress_figure(magick, source):
+    # Hold the pixel dimensions fixed while reducing the maximum palette size.
+    for colors in range(256, 7, -8):
+        png = subprocess.check_output([
+            magick, str(source), "-background", "white", "-alpha", "remove", "-alpha", "off",
+            "-resize", f"{MAX_SIDE}x{MAX_SIDE}>", "+dither", "-colors", str(colors),
+            "-strip", "PNG8:-",
+        ])
+        if len(png) <= FIGURE_CAP:
+            width, height = struct.unpack_from(">II", png, 16)
+            print(f"  {source.name}: {width}x{height}, {len(png):,} bytes (palette limit {colors})")
+            return png
+    raise ValueError(f"{source.name}: no palette met the {FIGURE_CAP:,}-byte limit")
 
 
-def read_bank(source, exam):
-    filename, prefix, count, topics = BANKS[exam]
-    path = source / exam / filename
-    english, french, ids = [], [], set()
-    recovered = 0
-    with path.open(encoding="utf-8-sig", newline="") as rows:
-        header = next(csv.reader([next(rows, "")], delimiter=";"))
-        if [value.strip() for value in header] != HEADER:
-            raise ValueError(f"{path}: unexpected header")
-        for number, line in enumerate(rows, 2):
-            if not line.strip():
-                continue
-            try:
-                question_id, en, fr, extra_delimiters = parse_row(line, prefix)
-                if question_id in ids:
-                    raise ValueError(f"duplicate ID {question_id}")
-            except ValueError as exc:
-                raise ValueError(f"{path}:{number}: {exc}") from exc
-            ids.add(question_id)
-            english.append(en)
-            french.append(fr)
-            recovered += extra_delimiters
-    if len(ids) != count or len({question_id[:-4] for question_id in ids}) != topics:
-        raise ValueError(f"{path}: expected {count} unique questions across {topics} topics")
-    sections = Counter(row["s"] for row in english)
-    print(f"{exam}: {count} questions, {topics} topics, {len(french)} French rows verified; "
-          f"{recovered} rows with extra semicolons handled")
-    print("  " + ", ".join(f"{section}: {total}" for section, total in sorted(sections.items())))
-    return english, french
+def build(source, output, magick):
+    images = {path.name: path for path in (source / "figures").iterdir() if path.is_file()}
+    invalid = [name for name in images if not re.fullmatch(r"[a-z][0-9]?-\d+\.png", name)]
+    if invalid:
+        raise ValueError(f"Invalid filenames in data/figures: {', '.join(sorted(invalid))}")
+    banks, references = {}, {}
+    for exam, period, prefix, count, sections, figures in POOLS:
+        rows, mapping = read_pool(source / f"{exam}-{period}.json", prefix, count, sections, figures, images)
+        data = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        banks[f"{exam}.json.gz"] = gzip.compress(data, compresslevel=9, mtime=0)
+        references.update(mapping)
+    unused = images.keys() - set(references.values())
+    if unused:
+        raise ValueError(f"Unreferenced figures: {', '.join(sorted(unused))}")
+    if len(images) != 14 or len(references) != 45:
+        raise ValueError("Expected exactly 14 figures across 45 questions")
+    if not magick:
+        raise ValueError("ImageMagick (magick or convert) is required to prepare the figures")
+
+    compressed = {name: compress_figure(magick, path) for name, path in sorted(images.items())}
+    total = sum(map(len, compressed.values()))
+    print(f"Figures: {total:,} bytes combined")
+    if total > TOTAL_CAP:
+        raise ValueError(f"Figures exceed the {TOTAL_CAP:,}-byte budget")
+
+    # The generated index keeps figure references outside the five-field bank JSON.
+    # The assembly and the C++ index share the same symbol names.
+    symbols = {name: "figure_" + Path(name).stem.replace("-", "_") for name in compressed}
+    index = [f"FIGURE({symbol})\n" for symbol in symbols.values()]
+    index.extend(f'FIGURE_QUESTION("{qid}", {symbols[name]})\n' for qid, name in sorted(references.items()))
+    assembly = [f'embed {symbol}, "figures/{name}"\n' for name, symbol in symbols.items()]
+    assets = {**banks, **{f"figures/{name}": data for name, data in compressed.items()},
+              "figures.inc": "".join(index).encode(), "figures.S": "".join(assembly).encode()}
+    for name, data in assets.items():
+        path = output / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=ROOT / "data/raw")
+    parser.add_argument("--source", type=Path, default=ROOT / "data")
     parser.add_argument("--output", type=Path, default=ROOT / "build/data")
+    parser.add_argument("--magick", default=shutil.which("magick") or shutil.which("convert"))
     args = parser.parse_args()
     try:
-        banks = {exam: read_bank(args.source, exam) for exam in BANKS}
-        args.output.mkdir(parents=True, exist_ok=True)
-        for exam, pair in banks.items():
-            for language, rows in zip(("en", "fr"), pair):
-                data = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-                output = io.BytesIO()
-                with gzip.GzipFile(filename="", fileobj=output, mode="wb", compresslevel=9, mtime=0) as stream:
-                    stream.write(data)
-                compressed = output.getvalue()
-                destination = args.output / f"{exam}_{language}.json.gz"
-                destination.write_bytes(compressed)
-                over = " (above 60,000-byte target)" if len(compressed) > 60_000 else ""
-                print(f"  {destination.name}: {len(compressed):,} bytes{over}")
-    except (OSError, ValueError) as exc:
-        print(exc, file=sys.stderr)
+        build(args.source, args.output, args.magick)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(error, file=sys.stderr)
         return 1
     return 0
 

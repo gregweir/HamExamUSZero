@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 #include "keyboard.hpp"
 
-#if HECZ_DESKTOP
+#if HEUZ_DESKTOP
 #include <SDL.h>
 #include <mutex>
 #else
@@ -15,9 +15,9 @@
 #include <unistd.h>
 #endif
 
-namespace hecz {
+namespace heuz {
 namespace {
-#if HECZ_DESKTOP
+#if HEUZ_DESKTOP
 Key desktop_key(SDL_Keycode code) {
     switch (code) {
         case SDLK_UP: case SDLK_f: return Key::up;
@@ -27,11 +27,12 @@ Key desktop_key(SDL_Keycode code) {
         case SDLK_h: case SDLK_HELP: case SDLK_F1: return Key::help;
         case SDLK_n: return Key::next;
         case SDLK_p: return Key::previous;
-        case SDLK_b: return Key::bookmark;
-        case SDLK_1: case SDLK_KP_1: return Key::one;
+        case SDLK_m: return Key::bookmark;
+        case SDLK_b: return Key::letter_b;
+        case SDLK_a: case SDLK_1: case SDLK_KP_1: return Key::one;
         case SDLK_2: case SDLK_KP_2: return Key::two;
-        case SDLK_3: case SDLK_KP_3: return Key::three;
-        case SDLK_4: case SDLK_KP_4: return Key::four;
+        case SDLK_c: case SDLK_3: case SDLK_KP_3: return Key::three;
+        case SDLK_d: case SDLK_4: case SDLK_KP_4: return Key::four;
         default: return Key::none;
     }
 }
@@ -45,11 +46,12 @@ Key device_key(unsigned code) {
         case KEY_HELP: case KEY_H: case KEY_F1: return Key::help;
         case KEY_N: return Key::next;
         case KEY_P: return Key::previous;
-        case KEY_B: return Key::bookmark;
-        case KEY_1: case KEY_KP1: return Key::one;
+        case KEY_M: return Key::bookmark;
+        case KEY_B: return Key::letter_b;
+        case KEY_A: case KEY_1: case KEY_KP1: return Key::one;
         case KEY_2: case KEY_KP2: return Key::two;
-        case KEY_3: case KEY_KP3: return Key::three;
-        case KEY_4: case KEY_KP4: return Key::four;
+        case KEY_C: case KEY_3: case KEY_KP3: return Key::three;
+        case KEY_D: case KEY_4: case KEY_KP4: return Key::four;
         default: return Key::none;
     }
 }
@@ -59,7 +61,7 @@ Key device_key(unsigned code) {
 class Keyboard::Input {
 public:
     Input() {
-#if HECZ_DESKTOP
+#if HEUZ_DESKTOP
         SDL_StopTextInput();
         SDL_SetEventFilter(filter, this);
 #else
@@ -76,7 +78,7 @@ public:
     }
 
     ~Input() {
-#if HECZ_DESKTOP
+#if HEUZ_DESKTOP
         SDL_SetEventFilter(nullptr, nullptr);
 #else
         for (const int fd : devices_) close(fd);
@@ -84,7 +86,7 @@ public:
     }
 
     bool available() const {
-#if HECZ_DESKTOP
+#if HEUZ_DESKTOP
         return true;
 #else
         return !devices_.empty();
@@ -92,7 +94,7 @@ public:
     }
 
     void dispatch(App& app) {
-#if HECZ_DESKTOP
+#if HEUZ_DESKTOP
         std::vector<Key> pending;
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -116,7 +118,7 @@ public:
     }
 
 private:
-#if HECZ_DESKTOP
+#if HEUZ_DESKTOP
     static int filter(void* context, SDL_Event* event) {
         auto& input = *static_cast<Input*>(context);
         if (event->type == SDL_KEYDOWN) {
@@ -161,4 +163,4 @@ Keyboard::~Keyboard() = default;
 void Keyboard::dispatch(App& app) { input_->dispatch(app); }
 bool Keyboard::available() const { return input_->available(); }
 
-} // namespace hecz
+} // namespace heuz

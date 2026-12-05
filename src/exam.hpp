@@ -7,10 +7,10 @@
 #include <string_view>
 #include <vector>
 
-namespace hecz {
+namespace heuz {
 
-enum class Exam { basic, advanced };
-enum class Language { english, french };
+enum class Exam { technician, general, extra };
+inline constexpr std::array exams{Exam::technician, Exam::general, Exam::extra};
 
 const char* key(Exam exam);
 const char* title(Exam exam);
@@ -49,13 +49,12 @@ struct Result {
     std::map<std::string, SectionScore> sections;
 
     int percentage() const { return correct * 100 / total; }
-    bool passed() const { return correct * 100 >= 70 * total; }
-    bool honours(Exam exam) const { return exam == Exam::basic && correct * 100 >= 80 * total; }
+    bool passed() const { return correct * 100 >= 74 * total; }
 };
 
-Bank load_bank(Exam exam, Language language);
+Bank load_bank(Exam exam);
 std::vector<Card> make_cards(const std::vector<std::size_t>& indices, std::mt19937& random);
 std::vector<Card> make_exam(const Bank& bank, Exam exam, std::mt19937& random);
 Result grade(const Bank& bank, Exam exam, const std::vector<Card>& cards);
 
-} // namespace hecz
+} // namespace heuz

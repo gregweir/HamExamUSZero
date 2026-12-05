@@ -4,7 +4,7 @@
 
 #include <memory>
 
-namespace hecz {
+namespace heuz {
 
 class Keyboard {
 public:
@@ -18,4 +18,4 @@ private:
     std::unique_ptr<Input> input_;
 };
 
-} // namespace hecz
+} // namespace heuz

@@ -1,2 +1,0 @@
-# Preserve the exact ISED snapshot, including its published line endings.
-data/raw/**/*.txt -text

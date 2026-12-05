@@ -1,43 +1,20 @@
 .section .rodata
 
+.macro embed symbol, asset
 .balign 4
-.global basic_en
-basic_en:
-.incbin "@BANK_DIR@/basic_en.json.gz"
-.Lbasic_en_end:
+.global \symbol
+\symbol:
+.incbin "@BANK_DIR@/\asset"
+.L\symbol\()_end:
 .balign 4
-.global basic_en_size
-basic_en_size:
-.long .Lbasic_en_end - basic_en
+.global \symbol\()_size
+\symbol\()_size:
+.long .L\symbol\()_end - \symbol
+.endm
 
-.balign 4
-.global basic_fr
-basic_fr:
-.incbin "@BANK_DIR@/basic_fr.json.gz"
-.Lbasic_fr_end:
-.balign 4
-.global basic_fr_size
-basic_fr_size:
-.long .Lbasic_fr_end - basic_fr
-
-.balign 4
-.global advanced_en
-advanced_en:
-.incbin "@BANK_DIR@/advanced_en.json.gz"
-.Ladvanced_en_end:
-.balign 4
-.global advanced_en_size
-advanced_en_size:
-.long .Ladvanced_en_end - advanced_en
-
-.balign 4
-.global advanced_fr
-advanced_fr:
-.incbin "@BANK_DIR@/advanced_fr.json.gz"
-.Ladvanced_fr_end:
-.balign 4
-.global advanced_fr_size
-advanced_fr_size:
-.long .Ladvanced_fr_end - advanced_fr
+embed technician, "technician.json.gz"
+embed general, "general.json.gz"
+embed extra, "extra.json.gz"
+.include "@BANK_DIR@/figures.S"
 
 .section .note.GNU-stack,"",%progbits

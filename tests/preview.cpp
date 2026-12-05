@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <unistd.h>
 
-using namespace hecz;
+using namespace heuz;
 namespace fs = std::filesystem;
 
 void check(bool condition, const char* message) {
@@ -37,7 +37,7 @@ void capture(const char* directory, const char* name) {
 }
 
 struct TemporaryHome {
-    std::string name = (fs::temp_directory_path() / "hecz-preview-XXXXXX").string();
+    std::string name = (fs::temp_directory_path() / "heuz-preview-XXXXXX").string();
     TemporaryHome() { check(mkdtemp(name.data()), "create preview state directory"); }
     ~TemporaryHome() { fs::remove_all(name); }
 };
@@ -63,47 +63,42 @@ int main(int argc, char** argv) try {
         const auto back = [&] { press(SDLK_ESCAPE); };
         const auto down = [&] { press(SDLK_x); };
 
-        check(text("984 questions") && text("549 questions"), "main shows both bank counts");
+        check(text("409 questions") && text("423 questions") && text("599 questions"), "main shows all bank counts");
         capture(images, "menu");
         press(SDLK_h);
         check(text("Keyboard help") && text("Main menu"), "main keyboard help");
         back();
-        down();
-        down();
-        enter();
-        check(text("Question language"), "main settings row");
-        down();
-        enter();
-        check(text("Français"), "French is selected");
-        back();
         enter();
         enter();
-        check(text("B-001") && text("199"), "section counts are visible");
+        check(text("T0A") && text("12 questions"), "section counts are visible");
         capture(images, "sections");
         enter();
         enter();
-        check(text("découle"), "French accents reach the question view");
-        capture(images, "question-fr");
-        const auto scroll = [&] { return lv_obj_get_scroll_y(lv_obj_get_parent(text("découle"))); };
+        check(text("T0A01"), "open the first Technician question");
+        const auto scroll = [&] { return lv_obj_get_scroll_y(lv_obj_get_parent(text("1 / 12"))); };
         check(scroll() == 0, "start at top of question");
         down();
         check(scroll() == 29, "X scrolls the question by 29 pixels");
         press(SDLK_f);
         check(scroll() == 0, "F scrolls back by 29 pixels");
-        press(SDLK_1);
-        check(text("Correct") || text("Incorrect"), "study reveals the answer");
+        press(SDLK_h);
+        check(text("A–D/1–4") && text("Bookmark after answering"), "study help shows both answer keys");
+        back();
         press(SDLK_b);
-        check(Storage(state.name).bookmarks(Exam::basic).count("B-001-001-001") == 1, "first bookmark persisted");
+        check(text("Correct") || text("Incorrect"), "B answers an ungraded study card");
+        check(Storage(state.name).bookmarks(Exam::technician).empty(), "answer is not a bookmark");
+        press(SDLK_b);
+        check(Storage(state.name).bookmarks(Exam::technician).count("T0A01") == 1, "B bookmarks after grading");
         press(SDLK_n);
-        check(text("B-001-001-002"), "N advances the study card");
+        check(text("T0A02"), "N advances the study card");
         back();
         back();
         down();
         enter();
         enter();
-        check(!Storage(state.name).bookmarks(Exam::basic).empty(), "bookmark survives changing sections");
-        press(SDLK_b);
-        check(Storage(state.name).bookmarks(Exam::basic).size() == 2, "second section bookmark persisted");
+        check(!Storage(state.name).bookmarks(Exam::technician).empty(), "bookmark survives changing sections");
+        press(SDLK_m);
+        check(Storage(state.name).bookmarks(Exam::technician).size() == 2, "second section bookmark persisted");
         back();
         back();
         back();
@@ -112,52 +107,56 @@ int main(int argc, char** argv) try {
         enter();
         check(text("Saved questions"), "open the bookmark list");
         enter();
-        check(text("découle"), "reopen saved question");
-        press(SDLK_b);
-        check(Storage(state.name).bookmarks(Exam::basic).size() == 1, "remove a bookmark");
+        check(text("T0A01"), "reopen saved question");
+        press(SDLK_m);
+        check(Storage(state.name).bookmarks(Exam::technician).size() == 1, "remove a bookmark");
         back();
         back();
 
         press(SDLK_f);
         enter();
-        check(text("1 / 100") && text("0 answered"), "start full Basic exam");
+        check(text("1 / 35") && text("0 answered"), "start full Technician exam");
         capture(images, "simulation");
         press(SDLK_2);
+        check(text("Selected B"), "numeric key answers an exam card");
+        press(SDLK_d);
+        check(text("Selected D"), "letter key changes an exam answer");
         check(text("1 answered") && !text("Correct answer"), "exam hides the answer key");
         press(SDLK_n);
-        check(text("2 / 100"), "N advances the exam");
+        check(text("2 / 35"), "N advances the exam");
         press(SDLK_p);
-        check(text("1 / 100") && text("1 answered"), "P returns to the answered question");
+        check(text("1 / 35") && text("1 answered"), "P returns to the answered question");
         back();
         down();
         enter();
         check(text("Review answered") && text("01."), "review lists answered cards");
         enter();
-        check(text("1 / 100"), "review jumps to answered question");
+        check(text("1 / 35"), "review jumps to answered question");
         back();
         down();
         down();
         enter();
-        check(text("99 unanswered"), "submit confirmation shows unanswered count");
+        check(text("34 unanswered"), "submit confirmation shows unanswered count");
         down();
         enter();
-        check(text("Fail") && text("99 unanswered") && text("Section"), "results count blanks and show sections");
-        const auto result = Storage(state.name).result(Exam::basic);
-        check(result && result->total == 100 && result->unanswered == 99, "results persisted");
+        check(text("Fail") && text("34 unanswered") && text("Section"), "results count blanks and show sections");
+        const auto result = Storage(state.name).result(Exam::technician);
+        check(result && result->total == 35 && result->unanswered == 34, "results persisted");
         back();
         back();
         check(text("Last: " + std::to_string(result->percentage()) + "%"), "main shows last result");
         down();
+        down();
         enter();
         down();
         enter();
-        check(text("1 / 50"), "start full Advanced exam");
+        check(text("1 / 50"), "start full Extra exam");
         back();
         down();
         down();
         down();
         enter();
-        check(!Storage(state.name).result(Exam::advanced), "quit leaves last result alone");
+        check(!Storage(state.name).result(Exam::extra), "quit leaves last result alone");
         back();
         back();
         check(!app.running(), "Escape exits main");
@@ -165,16 +164,16 @@ int main(int argc, char** argv) try {
     {
         const App restarted(state.name, 155);
         const Storage saved(state.name);
-        check(saved.settings().language == Language::french &&
-              saved.bookmarks(Exam::basic).size() == 1 &&
-              saved.result(Exam::basic)->unanswered == 99, "restart preserves progress");
+        check(saved.settings().preferred_exam == Exam::extra &&
+              saved.bookmarks(Exam::technician).size() == 1 &&
+              saved.result(Exam::technician)->unanswered == 34, "restart preserves progress");
     }
     if (images) {
         TemporaryHome sample_state;
         constexpr unsigned seed = 154;
         std::mt19937 random(seed);
-        const auto bank = load_bank(Exam::basic, Language::english);
-        const auto paper = make_exam(bank, Exam::basic, random);
+        const auto bank = load_bank(Exam::technician);
+        const auto paper = make_exam(bank, Exam::technician, random);
         App app(sample_state.name, seed);
         const auto press = [&](Key input) {
             app.key(input);
@@ -184,7 +183,7 @@ int main(int argc, char** argv) try {
         press(Key::down);
         press(Key::enter);
         for (std::size_t i = 0; i < paper.size(); ++i) {
-            if (i % 5 != 4) {
+            if (i < 26) {
                 press(static_cast<Key>(static_cast<int>(Key::one) + paper[i].correct(bank)));
             }
             press(Key::next);
@@ -192,7 +191,7 @@ int main(int argc, char** argv) try {
         press(Key::enter);
         press(Key::down);
         press(Key::enter);
-        check(text("80%") && text("Pass with Honours"), "capture a graded honours paper");
+        check(text("74%") && text("Pass") && text("9 unanswered"), "capture a passing paper at the official cutoff");
         capture(images, "results");
     }
     lv_deinit();

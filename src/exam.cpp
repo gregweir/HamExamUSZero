@@ -9,11 +9,11 @@
 #include <stdexcept>
 
 extern "C" {
-extern const unsigned char basic_en[], basic_fr[], advanced_en[], advanced_fr[];
-extern const std::uint32_t basic_en_size, basic_fr_size, advanced_en_size, advanced_fr_size;
+extern const unsigned char technician[], general[], extra[];
+extern const std::uint32_t technician_size, general_size, extra_size;
 }
 
-namespace hecz {
+namespace heuz {
 namespace {
 
 std::uint32_t little_endian(const unsigned char* p) {
@@ -40,19 +40,34 @@ nlohmann::json read_gzip(const unsigned char* bytes, std::size_t size) {
     return nlohmann::json::parse(data, data + actual);
 }
 
+struct ExamInfo {
+    const char* key;
+    const char* title;
+    int count;
+    int length;
+    const unsigned char* data;
+    const std::uint32_t& size;
+};
+
+const ExamInfo& info(Exam exam) {
+    static const std::array<ExamInfo, exams.size()> info{{
+        {"technician", "Technician", 409, 35, technician, technician_size},
+        {"general", "General", 423, 35, general, general_size},
+        {"extra", "Extra", 599, 50, extra, extra_size},
+    }};
+    return info.at(static_cast<std::size_t>(exam));
+}
+
 } // namespace
 
-const char* key(Exam exam) { return exam == Exam::basic ? "basic" : "advanced"; }
-const char* title(Exam exam) { return exam == Exam::basic ? "Basic" : "Advanced"; }
-int bank_size(Exam exam) { return exam == Exam::basic ? 984 : 549; }
-int exam_length(Exam exam) { return exam == Exam::basic ? 100 : 50; }
+const char* key(Exam exam) { return info(exam).key; }
+const char* title(Exam exam) { return info(exam).title; }
+int bank_size(Exam exam) { return info(exam).count; }
+int exam_length(Exam exam) { return info(exam).length; }
 
-Bank load_bank(Exam exam, Language language) {
-    const bool french = language == Language::french;
-    const bool basic = exam == Exam::basic;
-    const auto rows = basic
-        ? (french ? read_gzip(basic_fr, basic_fr_size) : read_gzip(basic_en, basic_en_size))
-        : (french ? read_gzip(advanced_fr, advanced_fr_size) : read_gzip(advanced_en, advanced_en_size));
+Bank load_bank(Exam exam) {
+    const auto& source = info(exam);
+    const auto rows = read_gzip(source.data, source.size);
     if (!rows.is_array() || rows.size() != static_cast<std::size_t>(bank_size(exam))) {
         throw std::runtime_error("Invalid question bank count");
     }
@@ -133,4 +148,4 @@ Result grade(const Bank& bank, Exam exam, const std::vector<Card>& cards) {
     return result;
 }
 
-} // namespace hecz
+} // namespace heuz

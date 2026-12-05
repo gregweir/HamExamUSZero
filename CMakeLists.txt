@@ -5,7 +5,7 @@
 
 cmake_minimum_required(VERSION 3.22)
 # CMake project VERSION is numeric. The Debian revision is tracked separately.
-project(hamexamcanzero VERSION 1.0.0 LANGUAGES C CXX ASM)
+project(hamexamuszero VERSION 1.0.0 LANGUAGES C CXX ASM)
 set(APP_PACKAGE_REVISION 1)
 set(APP_VERSION "${PROJECT_VERSION}-${APP_PACKAGE_REVISION}")
 
@@ -16,6 +16,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_program(IMAGEMAGICK NAMES magick convert REQUIRED)
 
 include(FetchContent)
 set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -35,22 +36,33 @@ FetchContent_Declare(nlohmann_json
 FetchContent_MakeAvailable(lvgl nlohmann_json)
 set_property(DIRECTORY "${lvgl_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 
-target_compile_definitions(lvgl PUBLIC HECZ_DESKTOP=$<BOOL:${USE_DESKTOP}>)
+target_compile_definitions(lvgl PUBLIC HEUZ_DESKTOP=$<BOOL:${USE_DESKTOP}>)
 if(USE_DESKTOP)
     find_package(SDL2 CONFIG REQUIRED)
     target_link_libraries(lvgl PUBLIC SDL2::SDL2)
 endif()
 
 set(BANK_DIR "${CMAKE_CURRENT_BINARY_DIR}/data")
-set(BANK_FILES)
-foreach(bank basic_en basic_fr advanced_en advanced_fr)
+file(GLOB FIGURE_INPUTS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/data/figures/*")
+# Capture additions and removals as well as edits to figure bytes.
+file(GENERATE OUTPUT "${BANK_DIR}/figure-inputs.txt" CONTENT "${FIGURE_INPUTS}\n")
+set(BANK_FILES "${BANK_DIR}/figures.S" "${BANK_DIR}/figures.inc")
+foreach(bank technician general extra)
     list(APPEND BANK_FILES "${BANK_DIR}/${bank}.json.gz")
 endforeach()
+foreach(figure IN LISTS FIGURE_INPUTS)
+    get_filename_component(name "${figure}" NAME)
+    list(APPEND BANK_FILES "${BANK_DIR}/figures/${name}")
+endforeach()
 add_custom_command(OUTPUT ${BANK_FILES}
-    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/convert_banks.py" --output "${BANK_DIR}"
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/convert_banks.py"
+            --output "${BANK_DIR}" --magick "${IMAGEMAGICK}"
     DEPENDS scripts/convert_banks.py
-            data/raw/basic/amat_basic_quest_delim.txt
-            data/raw/advanced/amat_adv_quest_delim.txt
+            data/technician-2026-2030.json
+            data/general-2023-2027.json
+            data/extra-2024-2028.json
+            "${BANK_DIR}/figure-inputs.txt"
+            ${FIGURE_INPUTS}
     VERBATIM)
 add_custom_target(data DEPENDS ${BANK_FILES})
 configure_file(src/banks.S.in generated/banks.S @ONLY)
@@ -78,13 +90,13 @@ set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/fonts.S" PROPERTY OBJ
 
 add_library(exam_view STATIC src/app.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/fonts.S")
 target_link_libraries(exam_view PUBLIC exam_core lvgl)
-target_compile_definitions(exam_view PRIVATE HECZ_VERSION="${APP_VERSION}")
-add_executable(hamexamcanzero src/main.cpp src/keyboard.cpp)
-target_link_libraries(hamexamcanzero PRIVATE exam_view)
-target_compile_definitions(hamexamcanzero PRIVATE
+target_compile_definitions(exam_view PRIVATE HEUZ_VERSION="${APP_VERSION}")
+add_executable(hamexamuszero src/main.cpp src/keyboard.cpp)
+target_link_libraries(hamexamuszero PRIVATE exam_view)
+target_compile_definitions(hamexamuszero PRIVATE
     APP_FRAMEBUFFER_DEVICE="${APP_FRAMEBUFFER_DEVICE}"
     APP_KEY_INPUT_DEVICE="${APP_KEY_INPUT_DEVICE}")
-foreach(target exam_view hamexamcanzero)
+foreach(target exam_view hamexamuszero)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
 endforeach()
 

@@ -6,11 +6,10 @@
 #include <optional>
 #include <set>
 
-namespace hecz {
+namespace heuz {
 
 struct Settings {
-    Language language = Language::english;
-    Exam preferred_exam = Exam::basic;
+    Exam preferred_exam = Exam::technician;
 };
 
 class Storage {
@@ -21,13 +20,11 @@ public:
     const std::set<std::string>& bookmarks(Exam exam) const { return bookmarks_.at(exam); }
     const std::string& warning() const { return warning_; }
 
-    void set_language(Language language);
     void set_preferred_exam(Exam exam);
     void toggle_bookmark(Exam exam, const std::string& id);
     void save_result(Exam exam, const Result& result);
 
 private:
-    void update_setting(const char* field, const char* value);
     std::filesystem::path directory_;
     Settings settings_;
     std::map<Exam, std::optional<Result>> results_;
@@ -35,4 +32,4 @@ private:
     std::string warning_;
 };
 
-} // namespace hecz
+} // namespace heuz

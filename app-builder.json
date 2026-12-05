@@ -1,22 +1,24 @@
 {
-  "package_name": "hamexamcanzero",
+  "package_name": "hamexamuszero",
   "version": "1.0.0-1",
-  "app_name": "HamExamCanZero",
-  "bin_name": "hamexamcanzero",
-  "description": "Offline Canadian amateur radio exam practice for M5Stack Cardputer Zero",
+  "app_name": "HamExamUSZero",
+  "bin_name": "hamexamuszero",
+  "description": "Offline US amateur radio exam practice for M5Stack Cardputer Zero",
   "store": {
-    "summary": "Practise Canadian amateur radio exams offline on the Cardputer Zero.",
-    "description": "Practise Canadian amateur radio exams offline — Basic and Advanced, full ISED question pools (984 + 549 questions), English and French, real exam simulation with section breakdowns. All data on your device.",
-    "categories": ["Education"],
-    "screenshots": ["screenshots/menu.png", "screenshots/sections.png", "screenshots/question-fr.png", "screenshots/simulation.png", "screenshots/results.png"],
-    "icon": "packaging/hamexamcanzero.png",
+    "summary": "Practise US amateur radio exams offline on the Cardputer Zero.",
+    "description": "Practise US amateur radio exams offline — Technician, General and Extra, full NCVEC pools (1,431 questions), realistic exam simulation with figures and per-section scoring. All data on your device.",
+    "categories": [
+      "Education"
+    ],
+    "screenshots": [],
+    "icon": "packaging/hamexamuszero.png",
     "license": "MIT",
-    "source_repo": "https://github.com/gregweir/HamExamCanZero",
+    "source_repo": "https://github.com/gregweir/HamExamUSZero",
     "author": {
       "github": "gregweir",
       "display_name": "Greg Weir VA1GW"
     },
-    "share_code": "HECZ",
+    "share_code": "HEUZ",
     "permissions": {
       "camera": false,
       "microphone": false,

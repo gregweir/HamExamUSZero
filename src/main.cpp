@@ -10,7 +10,7 @@
 #include <iostream>
 #include <thread>
 
-#if HECZ_DESKTOP
+#if HEUZ_DESKTOP
 #include "src/drivers/sdl/lv_sdl_window.h"
 #else
 #include "src/drivers/display/fb/lv_linux_fbdev.h"
@@ -25,10 +25,10 @@ std::uint32_t ticks() {
 }
 
 lv_display_t* open_display() {
-#if HECZ_DESKTOP
+#if HEUZ_DESKTOP
     auto* display = lv_sdl_window_create(320, 170);
     if (display) {
-        lv_sdl_window_set_title(display, "HamExamCanZero");
+        lv_sdl_window_set_title(display, "HamExamUSZero");
         lv_sdl_window_set_zoom(display, 2);
         lv_sdl_window_set_resizeable(display, false);
     }
@@ -47,28 +47,28 @@ lv_display_t* open_display() {
 int main() {
     const char* home = std::getenv("HOME");
     if (!home || !*home) {
-        std::cerr << "HamExamCanZero: HOME is unset.\n";
+        std::cerr << "HamExamUSZero: HOME is unset.\n";
         return EXIT_FAILURE;
     }
     lv_init();
     lv_tick_set_cb(ticks);
     if (!open_display()) {
-        std::cerr << "HamExamCanZero: could not open the display.\n";
+        std::cerr << "HamExamUSZero: could not open the display.\n";
         lv_deinit();
         return EXIT_FAILURE;
     }
     int result = EXIT_SUCCESS;
     {
-        hecz::Keyboard keyboard;
+        heuz::Keyboard keyboard;
         if (keyboard.available()) {
-            hecz::App app(std::filesystem::path(home) / ".config" / "hamexamcanzero");
+            heuz::App app(std::filesystem::path(home) / ".config" / "hamexamuszero");
             while (app.running()) {
                 lv_timer_handler();
                 keyboard.dispatch(app);
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
         } else {
-            std::cerr << "HamExamCanZero: could not open an evdev keyboard.\n";
+            std::cerr << "HamExamUSZero: could not open an evdev keyboard.\n";
             result = EXIT_FAILURE;
         }
     }

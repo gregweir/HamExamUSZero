@@ -3,11 +3,11 @@
 #include "storage.hpp"
 #include "lvgl.h"
 
-namespace hecz {
+namespace heuz {
 
 enum class Key {
     none, up, down, enter, back, help, next, previous, bookmark,
-    one, two, three, four, quit
+    one, two, three, four, letter_b, quit
 };
 
 class App {
@@ -22,7 +22,7 @@ public:
 
 private:
     enum class Page {
-        main, settings, about, exam_menu, sections, questions, saved,
+        main, about, exam_menu, sections, questions, saved,
         study, exam, exam_exit, review, submit, results
     };
 
@@ -70,4 +70,4 @@ private:
     lv_font_t* large_ = nullptr;
 };
 
-} // namespace hecz
+} // namespace heuz

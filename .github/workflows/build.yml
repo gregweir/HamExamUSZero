@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install SDL2
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev imagemagick
       - name: Configure
         run: cmake -S . -B build/desktop -DCMAKE_BUILD_TYPE=Release
       - name: Build
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install ARM64 cross compiler
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu dpkg-dev
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu dpkg-dev imagemagick
       - name: Configure
         run: >-
           cmake -S . -B build/arm64 -DUSE_DESKTOP=OFF -DCMAKE_BUILD_TYPE=Release
@@ -36,20 +36,20 @@ jobs:
       - name: Package and verify
         run: |
           cpack --config build/arm64/CPackConfig.cmake -B dist
-          package=dist/hamexamcanzero_1.0.0-1_arm64.deb
-          test "$(dpkg-deb -f "$package" Package)" = hamexamcanzero
+          package=dist/hamexamuszero_1.0.0-1_arm64.deb
+          test "$(dpkg-deb -f "$package" Package)" = hamexamuszero
           test "$(dpkg-deb -f "$package" Architecture)" = arm64
           test "$(dpkg-deb -f "$package" Version)" = 1.0.0-1
           test "$(dpkg-deb -f "$package" Depends)" = 'libc6 (>= 2.38), libstdc++6 (>= 13.2), libgcc-s1'
           installed_kib=$(dpkg-deb -f "$package" Installed-Size)
           echo "Installed size: ${installed_kib} KiB"
-          test "$((installed_kib * 1024))" -le 2000000
+          test "$((installed_kib * 1024))" -le 2300000
           dpkg-deb --contents "$package"
-          (cd dist && sha256sum hamexamcanzero_1.0.0-1_arm64.deb > SHA256SUMS && sha256sum -c SHA256SUMS)
+          (cd dist && sha256sum hamexamuszero_1.0.0-1_arm64.deb > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: hamexamcanzero_1.0.0-1_arm64
+          name: hamexamuszero_1.0.0-1_arm64
           path: |
-            dist/hamexamcanzero_1.0.0-1_arm64.deb
+            dist/hamexamuszero_1.0.0-1_arm64.deb
             dist/SHA256SUMS
           if-no-files-found: error

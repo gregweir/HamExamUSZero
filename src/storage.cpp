@@ -8,7 +8,7 @@
 #include <system_error>
 #include <unistd.h>
 
-namespace hecz {
+namespace heuz {
 namespace {
 
 using Json = nlohmann::json;
@@ -84,10 +84,11 @@ void update_file(const path& file, Update update) {
 }
 
 Settings read_settings(const Json& value) {
-    return {
-        value.value("language", "en") == "fr" ? Language::french : Language::english,
-        value.value("exam", "basic") == "advanced" ? Exam::advanced : Exam::basic,
-    };
+    const auto stored = value.value("exam", key(Exam::technician));
+    for (const auto exam : exams) {
+        if (stored == key(exam)) return {exam};
+    }
+    return {};
 }
 
 std::optional<Result> read_result(const Json& results, Exam exam) {
@@ -118,7 +119,7 @@ std::optional<Result> read_result(const Json& results, Exam exam) {
 } // namespace
 
 Storage::Storage(path directory) : directory_(std::move(directory)) {
-    for (const auto exam : {Exam::basic, Exam::advanced}) {
+    for (const auto exam : exams) {
         results_[exam] = std::nullopt;
         bookmarks_[exam] = {};
     }
@@ -140,21 +141,11 @@ Storage::Storage(path directory) : directory_(std::move(directory)) {
     });
 }
 
-void Storage::update_setting(const char* field, const char* next) {
-    Settings settings;
-    update_file(directory_ / "settings.json", [&](Json& value) {
-        value[field] = next;
-        settings = read_settings(value);
-    });
-    settings_ = settings;
-}
-
-void Storage::set_language(Language language) {
-    update_setting("language", language == Language::french ? "fr" : "en");
-}
-
 void Storage::set_preferred_exam(Exam exam) {
-    update_setting("exam", key(exam));
+    update_file(directory_ / "settings.json", [&](Json& value) {
+        value["exam"] = key(exam);
+    });
+    settings_.preferred_exam = exam;
 }
 
 void Storage::toggle_bookmark(Exam exam, const std::string& id) {
@@ -179,4 +170,4 @@ void Storage::save_result(Exam exam, const Result& result) {
     results_[exam] = result;
 }
 
-} // namespace hecz
+} // namespace heuz

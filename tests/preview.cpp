@@ -1,10 +1,15 @@
 #include "app.hpp"
+#include "figures.hpp"
+#include "src/draw/lv_image_decoder_private.h"
 #include "keyboard.hpp"
 #include "src/drivers/sdl/lv_sdl_window.h"
 
 #include <SDL.h>
+#include <algorithm>
 #include <iostream>
+#include <set>
 #include <stdexcept>
+#include <tuple>
 #include <unistd.h>
 
 using namespace heuz;
@@ -23,6 +28,14 @@ lv_obj_t* text(std::string_view part, lv_obj_t* object = lv_screen_active()) {
     return nullptr;
 }
 
+lv_obj_t* figure(lv_obj_t* object = lv_screen_active()) {
+    if (lv_obj_check_type(object, &lv_image_class)) return object;
+    for (std::uint32_t i = 0; i < lv_obj_get_child_count(object); ++i) {
+        if (auto* found = figure(lv_obj_get_child(object, static_cast<int>(i)))) return found;
+    }
+    return nullptr;
+}
+
 void capture(const char* directory, const char* name) {
     if (!directory) return;
     auto* image = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
@@ -34,6 +47,36 @@ void capture(const char* directory, const char* name) {
     check(SDL_SaveBMP(surface, output.c_str()) == 0, "save capture");
     SDL_FreeSurface(surface);
     lv_draw_buf_destroy(image);
+}
+
+void send_key(Keyboard& keyboard, App& app, SDL_Keycode code) {
+    SDL_Event event{};
+    event.type = SDL_KEYDOWN;
+    event.key.keysym.sym = code;
+    SDL_PushEvent(&event);
+    keyboard.dispatch(app);
+    lv_refr_now(nullptr);
+}
+
+void verify_embedded_figures() {
+    std::set<const lv_image_dsc_t*> distinct;
+    int count = 0;
+    for (const auto exam : exams) {
+        const auto bank = load_bank(exam);
+        for (const auto& question : bank.questions) {
+            if (const auto* source = figure_for(question.id)) {
+                distinct.insert(source);
+                ++count;
+            }
+        }
+    }
+    check(count == 45 && distinct.size() == 14, "embedded figure inventory");
+    for (const auto* source : distinct) {
+        lv_image_decoder_dsc_t decoded{};
+        check(lv_image_decoder_open(&decoded, source, nullptr) == LV_RESULT_OK, "embedded PNG decodes");
+        check(decoded.header.w <= 300 && decoded.header.h <= 300, "figure dimensions stay within budget");
+        lv_image_decoder_close(&decoded);
+    }
 }
 
 struct TemporaryHome {
@@ -48,17 +91,11 @@ int main(int argc, char** argv) try {
     lv_init();
     lv_tick_set_cb(SDL_GetTicks);
     check(lv_sdl_window_create(320, 170), "open SDL preview");
+    verify_embedded_figures();
     {
         Keyboard keyboard;
         App app(state.name, 155);
-        const auto press = [&](SDL_Keycode code) {
-            SDL_Event event{};
-            event.type = SDL_KEYDOWN;
-            event.key.keysym.sym = code;
-            SDL_PushEvent(&event);
-            keyboard.dispatch(app);
-            lv_refr_now(nullptr);
-        };
+        const auto press = [&](SDL_Keycode code) { send_key(keyboard, app, code); };
         const auto enter = [&] { press(SDLK_RETURN); };
         const auto back = [&] { press(SDLK_ESCAPE); };
         const auto down = [&] { press(SDLK_x); };
@@ -167,6 +204,68 @@ int main(int argc, char** argv) try {
         check(saved.settings().preferred_exam == Exam::extra &&
               saved.bookmarks(Exam::technician).size() == 1 &&
               saved.result(Exam::technician)->unanswered == 34, "restart preserves progress");
+    }
+    for (const auto [exam, section, question, id] : {
+             std::tuple{Exam::technician, 21, 8, "T6A09"},
+             std::tuple{Exam::general, 25, 8, "G7A09"},
+             std::tuple{Exam::extra, 22, 9, "E5C10"},
+         }) {
+        const TemporaryHome study;
+        Storage(study.name).set_preferred_exam(exam);
+        Keyboard keyboard;
+        App app(study.name, 155);
+        const auto press = [&](SDL_Keycode code) { send_key(keyboard, app, code); };
+        press(SDLK_RETURN);
+        press(SDLK_RETURN);
+        for (int i = 0; i < section; ++i) press(SDLK_x);
+        press(SDLK_RETURN);
+        for (int i = 0; i < question; ++i) press(SDLK_x);
+        press(SDLK_RETURN);
+        check(text(id) && figure(), "each class displays an inline study figure");
+        check(lv_obj_get_width(figure()) < 300, "inline figure is reduced to fit");
+        if (exam == Exam::technician) capture(images, "question-figure");
+        press(SDLK_x);
+        const auto card_scroll = lv_obj_get_scroll_y(lv_obj_get_parent(figure()));
+        press(SDLK_f);
+        check(figure() && !text(id) && lv_obj_get_width(figure()) >= 280, "F opens the native-resolution figure");
+        const int zoom_scroll = lv_obj_get_height(figure()) > 170 ? 29 : 0;
+        press(SDLK_x);
+        check(lv_obj_get_scroll_y(lv_obj_get_parent(figure())) == zoom_scroll, "scroll only if zoom exceeds the viewport");
+        press(SDLK_h);
+        check(text("Keyboard help") && text("Return to question"), "zoomed figure help");
+        press(SDLK_ESCAPE);
+        check(figure() && lv_obj_get_scroll_y(lv_obj_get_parent(figure())) == zoom_scroll, "help preserves figure position");
+        press(SDLK_f);
+        check(lv_obj_get_scroll_y(lv_obj_get_parent(figure())) == 0, "F scrolls back in zoomed figure");
+        press(SDLK_ESCAPE);
+        check(text(id) && lv_obj_get_scroll_y(lv_obj_get_parent(figure())) == card_scroll,
+              "Escape restores question and scroll position");
+    }
+    // A deterministic paper containing a diagram verifies the same path in simulation.
+    {
+        const auto bank = load_bank(Exam::technician);
+        const TemporaryHome simulation;
+        unsigned seed = 154;
+        std::vector<Card> paper;
+        std::vector<Card>::iterator diagram;
+        do {
+            std::mt19937 random(++seed);
+            paper = make_exam(bank, Exam::technician, random);
+            diagram = std::find_if(paper.begin(), paper.end(), [&](const Card& card) {
+                return figure_for(bank.questions[card.index].id);
+            });
+        } while (diagram == paper.end() && seed < 200);
+        check(diagram != paper.end(), "sample includes a figure question");
+        App app(simulation.name, seed);
+        app.key(Key::enter);
+        app.key(Key::down);
+        app.key(Key::enter);
+        for (auto it = paper.begin(); it != diagram; ++it) app.key(Key::next);
+        check(figure(), "simulation renders the diagram");
+        app.key(Key::figure);
+        check(figure() && !text("answered"), "zoom opens during simulation");
+        app.key(Key::back);
+        check(figure() && text("0 answered"), "zoom returns to the same unanswered simulation card");
     }
     if (images) {
         TemporaryHome sample_state;

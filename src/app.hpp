@@ -6,7 +6,7 @@
 namespace heuz {
 
 enum class Key {
-    none, up, down, enter, back, help, next, previous, bookmark,
+    none, up, down, figure, enter, back, help, next, previous, bookmark,
     one, two, three, four, letter_b, quit
 };
 
@@ -23,7 +23,7 @@ public:
 private:
     enum class Page {
         main, about, exam_menu, sections, questions, saved,
-        study, exam, exam_exit, review, submit, results
+        study, exam, exam_exit, review, submit, results, figure
     };
 
     void back();
@@ -41,6 +41,8 @@ private:
     void render_list(const std::vector<std::string>& rows);
     void render_card();
     void render_result();
+    void render_figure();
+    int add_figure(const lv_image_dsc_t* source, int y, int area_width, int max_height);
     void render_help();
     lv_obj_t* panel(lv_obj_t* parent, int x, int y, int w, int h, std::uint32_t colour);
     lv_obj_t* label(lv_obj_t* parent, std::string_view value, int x, int y, int w,
@@ -51,6 +53,8 @@ private:
     Exam exam_;
     Bank bank_;
     Page page_ = Page::main;
+    Page before_figure_page_ = Page::study;
+    int before_figure_scroll_ = 0;
     Page study_source_ = Page::questions;
     std::size_t pick_ = 0;
     std::size_t section_ = 0;

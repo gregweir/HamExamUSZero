@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "figures.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -134,6 +135,10 @@ void App::back() {
         case Page::review: show(Page::exam_exit, 1); break;
         case Page::submit: show(Page::exam_exit, 2); break;
         case Page::results: show(Page::exam_menu, 3); break;
+        case Page::figure:
+            page_ = before_figure_page_;
+            render(before_figure_scroll_);
+            break;
     }
 }
 
@@ -208,8 +213,9 @@ void App::key(Key input) {
         render(showing_help_ ? 0 : before_help_);
         return;
     }
-    const bool direction = input == Key::up || input == Key::down;
-    const int step = input == Key::up ? -1 : 1;
+    const bool up = input == Key::up || input == Key::figure;
+    const bool direction = up || input == Key::down;
+    const int step = up ? -1 : 1;
     if (showing_help_) {
         if (direction) lv_obj_scroll_by_bounded(body_, 0, -step * scroll_step, LV_ANIM_OFF);
         return;
@@ -223,13 +229,17 @@ void App::key(Key input) {
             auto& card = cards_[cursor_];
             const bool study = page_ == Page::study;
             const bool save = study && (input == Key::bookmark || (input == Key::letter_b && card.selected >= 0));
-            if (save) {
+            if (input == Key::figure && figure_for(bank_.questions[card.index].id)) {
+                before_figure_page_ = page_;
+                before_figure_scroll_ = scroll;
+                show(Page::figure);
+            } else if (save) {
                 storage_.toggle_bookmark(exam_, bank_.questions[card.index].id);
                 render(scroll);
             } else if (direction) {
                 lv_obj_scroll_by_bounded(body_, 0, -step * scroll_step, LV_ANIM_OFF);
             } else if (input == Key::letter_b || (input >= Key::one && input <= Key::four)) {
-                if (page_ == Page::study && card.selected >= 0) return;
+                if (study && card.selected >= 0) return;
                 card.selected = input == Key::letter_b ? 1 : static_cast<int>(input) - static_cast<int>(Key::one);
                 render(scroll);
             } else if (input == Key::next) {
@@ -248,7 +258,7 @@ void App::key(Key input) {
         } else if (direction) {
             const auto size = list_rows().size();
             if (size > 0) {
-                if (input == Key::up && pick_ > 0) --pick_;
+                if (up && pick_ > 0) --pick_;
                 if (input == Key::down && pick_ + 1 < size) ++pick_;
                 render(scroll);
             } else {
@@ -330,6 +340,7 @@ std::string App::heading() const {
         case Page::review: return "Review answered";
         case Page::submit: return "Submit exam?";
         case Page::results: return std::string(title(exam_)) + " result";
+        case Page::figure: return "Figure";
     }
     return {};
 }
@@ -343,12 +354,13 @@ std::pair<std::string_view, std::string_view> App::bindings() const {
         case Page::questions: case Page::saved:
             return {"Question list", "F/X or ↑/↓  Move\nEnter  Open question\nEsc  Back"};
         case Page::study:
-            return {"Study", "A–D/1–4  Choose an option\nF/X or ↑/↓  Scroll up/down\nN  Next question\nM  Toggle bookmark\nB  Bookmark after answering\nEsc  Question list"};
+            return {"Study", "A–D/1–4  Choose an option\n↑/↓ or X  Scroll\nF  Zoom figure, or scroll up\nN  Next question\nM  Toggle bookmark\nB  Bookmark after answering\nEsc  Question list"};
         case Page::exam:
-            return {"Exam simulation", "A–D/1–4  Choose or change\nN/P  Next/previous\nF/X or ↑/↓  Scroll up/down\nEsc  Open exam menu"};
+            return {"Exam simulation", "A–D/1–4  Choose or change\nN/P  Next/previous\n↑/↓ or X  Scroll\nF  Zoom figure, or scroll up\nEsc  Open exam menu"};
         case Page::exam_exit: case Page::review: case Page::submit:
             return {"Exam menu and review", "F/X or ↑/↓  Move\nEnter  Open or confirm row\nEsc  Back"};
         case Page::results: return {"Results", "F/X or ↑/↓  Scroll\nEsc  Exam menu"};
+        case Page::figure: return {"Figure", "F/X or ↑/↓  Scroll\nEsc  Return to question"};
     }
     return {};
 }
@@ -397,6 +409,27 @@ void App::render_list(const std::vector<std::string>& rows) {
     }
 }
 
+int App::add_figure(const lv_image_dsc_t* source, int y, int area_width, int max_height) {
+    lv_image_header_t header{};
+    if (lv_image_decoder_get_info(source, &header) != LV_RESULT_OK || header.w == 0 || header.h == 0) {
+        label(body_, "Figure unavailable", 2, y, area_width - 4, small_, warning);
+        return 18;
+    }
+    const int image_height = std::min<int>(header.h, max_height);
+    const int image_width = image_height * header.w / header.h;
+    auto* image = lv_image_create(body_);
+    lv_image_set_src(image, source);
+    lv_obj_set_size(image, image_width, image_height);
+    lv_image_set_inner_align(image, LV_IMAGE_ALIGN_CONTAIN);
+    lv_obj_set_pos(image, (area_width - image_width) / 2, y);
+    return image_height;
+}
+
+void App::render_figure() {
+    const auto* source = figure_for(bank_.questions[cards_[cursor_].index].id);
+    add_figure(source, 0, width, width);
+}
+
 void App::render_card() {
     const auto& card = cards_[cursor_];
     const auto& question = bank_.questions[card.index];
@@ -409,12 +442,18 @@ void App::render_card() {
     } else if (storage_.bookmarks(exam_).count(question.id)) {
         meta += "  ·  Bookmarked";
     }
+    const auto* source = figure_for(question.id);
+    if (source) meta += "  ·  F Zoom";
     label(body_, meta, 2, 0, content_width - 8, small_, accent);
 
     int y = 18;
     auto* prompt = label(body_, question.text, 2, y, content_width - 10, normal_, ink);
     lv_obj_update_layout(prompt);
     y += lv_obj_get_height(prompt) + 9;
+    if (source) {
+        const int thumbnail_height = std::clamp(110 - y, 56, 80);
+        y += add_figure(source, y, content_width, thumbnail_height) + 8;
+    }
     for (int slot = 0; slot < 4; ++slot) {
         const bool selected = card.selected == slot;
         const bool correct = graded && card.correct(bank_) == slot;
@@ -474,9 +513,14 @@ void App::render(int scroll_position) {
     lv_obj_set_style_bg_opa(root_, LV_OPA_COVER, 0);
     lv_obj_clear_flag(root_, LV_OBJ_FLAG_SCROLLABLE);
 
-    label(root_, showing_help_ ? "Keyboard help" : heading(), 11, 5, width - 23, large_, ink);
-    panel(root_, 11, 30, width - 22, 1, focus);
-    body_ = panel(root_, 11, 33, width - 16, 113, base);
+    const bool zoomed = page_ == Page::figure && !showing_help_;
+    if (zoomed) {
+        body_ = panel(root_, 0, 0, width, height, base);
+    } else {
+        label(root_, showing_help_ ? "Keyboard help" : heading(), 11, 5, width - 23, large_, ink);
+        panel(root_, 11, 30, width - 22, 1, focus);
+        body_ = panel(root_, 11, 33, width - 16, 113, base);
+    }
     lv_obj_add_flag(body_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(body_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(body_, LV_SCROLLBAR_MODE_AUTO);
@@ -484,6 +528,13 @@ void App::render(int scroll_position) {
     lv_obj_set_style_bg_opa(body_, LV_OPA_COVER, LV_PART_SCROLLBAR);
     lv_obj_set_style_width(body_, 2, LV_PART_SCROLLBAR);
     lv_obj_set_style_pad_bottom(body_, 2, 0);
+
+    if (zoomed) {
+        render_figure();
+        lv_obj_update_layout(root_);
+        lv_obj_scroll_to_y(body_, scroll_position, LV_ANIM_OFF);
+        return;
+    }
 
     std::string footer = "F/X Move   Enter Open   Esc Back";
     if (showing_help_) {

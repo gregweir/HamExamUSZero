@@ -2,6 +2,7 @@ import gzip
 import json
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,16 @@ class ConverterTest(unittest.TestCase):
                 self.assertEqual(len(rows), count)
                 self.assertEqual(len({row["s"] for row in rows}), sections)
                 self.assertTrue(all(set(row) == {"id", "s", "q", "o", "a"} for row in rows))
+
+            figures = list((output / "figures").glob("*.png"))
+            self.assertEqual(len(figures), 14)
+            self.assertLessEqual(sum(figure.stat().st_size for figure in figures), 200_000)
+            for figure in figures:
+                png = figure.read_bytes()
+                self.assertLessEqual(len(png), 15_000)
+                width, height = struct.unpack_from(">II", png, 16)
+                self.assertLessEqual(max(width, height), 300)
+                self.assertEqual(png[25], 3, "figure must use a PNG palette")
 
     def test_invalid_sources_fail(self):
         with tempfile.TemporaryDirectory() as temp:

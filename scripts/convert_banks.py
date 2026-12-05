@@ -19,6 +19,7 @@ POOLS = (
     ("extra", "2024-2028", "E", 599, 50, 10),
 )
 MAX_SIDE = 300  # 320x170 display, with horizontal margin and vertical scrolling.
+MARGIN = 4
 FIGURE_CAP = 15_000
 TOTAL_CAP = 200_000
 
@@ -66,11 +67,13 @@ def read_pool(path, prefix, count, section_count, figure_count, images):
 
 def compress_figure(magick, source):
     # Hold the pixel dimensions fixed while reducing the maximum palette size.
+    inner_side = MAX_SIDE - 2 * MARGIN
     for colors in range(256, 7, -8):
         png = subprocess.check_output([
             magick, str(source), "-background", "white", "-alpha", "remove", "-alpha", "off",
-            "-resize", f"{MAX_SIDE}x{MAX_SIDE}>", "+dither", "-colors", str(colors),
-            "-strip", "PNG8:-",
+            "-fuzz", "2%", "-trim", "+repage", "-resize", f"{inner_side}x{inner_side}>",
+            "-bordercolor", "white", "-border", str(MARGIN), "+dither", "-colors", str(colors),
+            "-strip", "-define", "png:exclude-chunks=all", "PNG8:-",
         ])
         if len(png) <= FIGURE_CAP:
             width, height = struct.unpack_from(">II", png, 16)
@@ -80,8 +83,9 @@ def compress_figure(magick, source):
 
 
 def build(source, output, magick):
-    images = {path.name: path for path in (source / "figures").iterdir() if path.is_file()}
-    invalid = [name for name in images if not re.fullmatch(r"[a-z][0-9]?-\d+\.png", name)]
+    images = {path.name: path for path in (source / "figures").iterdir()}
+    invalid = [name for name, path in images.items()
+               if not path.is_file() or not re.fullmatch(r"[a-z][0-9]?-\d+\.png", name)]
     if invalid:
         raise ValueError(f"Invalid filenames in data/figures: {', '.join(sorted(invalid))}")
     banks, references = {}, {}

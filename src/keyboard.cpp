@@ -20,7 +20,8 @@ namespace {
 #if HEUZ_DESKTOP
 Key desktop_key(SDL_Keycode code) {
     switch (code) {
-        case SDLK_UP: case SDLK_f: return Key::up;
+        case SDLK_UP: return Key::up;
+        case SDLK_f: return Key::figure;
         case SDLK_DOWN: case SDLK_x: return Key::down;
         case SDLK_RETURN: case SDLK_KP_ENTER: return Key::enter;
         case SDLK_ESCAPE: return Key::back;
@@ -39,7 +40,8 @@ Key desktop_key(SDL_Keycode code) {
 #else
 Key device_key(unsigned code) {
     switch (code) {
-        case KEY_UP: case KEY_F: return Key::up;
+        case KEY_UP: return Key::up;
+        case KEY_F: return Key::figure;
         case KEY_DOWN: case KEY_X: return Key::down;
         case KEY_ENTER: case KEY_KPENTER: return Key::enter;
         case KEY_ESC: return Key::back;
@@ -56,6 +58,9 @@ Key device_key(unsigned code) {
     }
 }
 #endif
+bool repeats(Key key) {
+    return key == Key::up || key == Key::down || key == Key::figure;
+}
 } // namespace
 
 class Keyboard::Input {
@@ -110,7 +115,7 @@ public:
             while (read(fd, &event, sizeof(event)) == sizeof(event)) {
                 if (event.type != EV_KEY || event.value == 0) continue;
                 const auto key = device_key(event.code);
-                if (event.value == 1 || key == Key::up || key == Key::down) app.key(key);
+                if (event.value == 1 || repeats(key)) app.key(key);
                 if (!app.running()) return;
             }
         }
@@ -123,7 +128,7 @@ private:
         auto& input = *static_cast<Input*>(context);
         if (event->type == SDL_KEYDOWN) {
             const auto key = desktop_key(event->key.keysym.sym);
-            if (key != Key::none && (!event->key.repeat || key == Key::up || key == Key::down)) {
+            if (key != Key::none && (!event->key.repeat || repeats(key))) {
                 std::lock_guard<std::mutex> lock(input.mutex_);
                 input.events_.push_back(key);
             }

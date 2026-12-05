@@ -1,5 +1,9 @@
 # HamExamUSZero
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Platform: Cardputer Zero ARM64](https://img.shields.io/badge/platform-Cardputer%20Zero%20ARM64-234b68.svg)](https://docs.m5stack.com/en/CardputerZero)
+[![Build and test](https://github.com/gregweir/HamExamUSZero/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/gregweir/HamExamUSZero/actions/workflows/build.yml)
+
 HamExamUSZero is a keyboard-only, offline US amateur radio exam trainer for the
 M5Stack Cardputer Zero (C154, C154-V1 and C155 Lite). It includes **1,431 questions**
 and **14 diagrams** in English.
@@ -51,7 +55,7 @@ See the free [web trainer at Tartanleaf](https://www.tartanleaf.com/ham-exam-tra
 ## Pools and figures
 
 The bundled question text and figures come from the public-domain NCVEC pools
-distributed by the ARRL VEC and packaged by the HamExamTrainer project. See
+distributed by the ARRL VEC and packaged by the [HamExamTrainer project](https://www.tartanleaf.com/ham-exam-trainer/). See
 [pool sources, upstream attribution, and licenses](data/SOURCES.md).
 
 `make data` validates the committed JSON and PNG snapshots and prints each pool’s

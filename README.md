@@ -4,6 +4,8 @@ HamExamUSZero is a keyboard-only, offline US amateur radio exam trainer for the
 M5Stack Cardputer Zero (C154, C154-V1 and C155 Lite). It includes **1,431 questions**
 and **14 diagrams** in English.
 
+Provided by [tartanleaf.com](https://www.tartanleaf.com/).
+
 **Version 1.0.0-1 · ARM64 package `hamexamuszero` · Proposed Store share code `HEUZ`**
 
 **Installed size: 1,804 KiB (about 1.85 MB)**, within the 2.3 MB budget.

@@ -499,6 +499,7 @@ void App::render_result() {
 }
 
 void App::render_help() {
+    label(root_, "Provided by tartanleaf.com", 147, 9, width - 151, small_, dim);
     const auto [context, keys] = bindings();
     label(body_, context, 2, 0, content_width - 8, normal_, accent);
     auto* list = label(body_, keys, 2, 20, content_width - 8, normal_, ink);

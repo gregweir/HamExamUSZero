@@ -104,6 +104,8 @@ int main(int argc, char** argv) try {
         capture(images, "menu");
         press(SDLK_h);
         check(text("Keyboard help") && text("Main menu"), "main keyboard help");
+        const auto* credit = text("Provided by tartanleaf.com");
+        check(credit && lv_obj_get_height(credit) <= 18, "keyboard help credits the provider on one line");
         back();
         enter();
         enter();

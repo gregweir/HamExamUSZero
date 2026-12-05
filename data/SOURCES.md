@@ -1,7 +1,7 @@
 # Question pools and figures
 
 The NCVEC Question Pool Committee released these pools into the public domain.
-The [NCVEC pools](https://www.ncvec.org/index.php/amateur-question-pools) and
+The [NCVEC pools](https://ncvec.org/index.php/amateur-question-pools) and
 [ARRL VEC pool page](https://www.arrl.org/question-pools) provide original pools,
 syllabi, figures, and errata.
 

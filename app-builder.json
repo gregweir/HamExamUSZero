@@ -6,11 +6,17 @@
   "description": "Offline US amateur radio exam practice for M5Stack Cardputer Zero",
   "store": {
     "summary": "Practise US amateur radio exams offline on the Cardputer Zero.",
-    "description": "Practise US amateur radio exams offline — Technician, General and Extra, full NCVEC pools (1,431 questions), realistic exam simulation with figures and per-section scoring. All data on your device.",
+    "description": "Practise US amateur radio exams offline — Technician, General and Extra, full NCVEC pools (1,431 questions), real 35-question Technician and General simulations and a 50-question Extra simulation, with figures and per-section scoring. All data on your device.",
     "categories": [
       "Education"
     ],
-    "screenshots": [],
+    "screenshots": [
+      "screenshots/menu.png",
+      "screenshots/sections.png",
+      "screenshots/question-figure.png",
+      "screenshots/simulation.png",
+      "screenshots/results.png"
+    ],
     "icon": "packaging/hamexamuszero.png",
     "license": "MIT",
     "source_repo": "https://github.com/gregweir/HamExamUSZero",
